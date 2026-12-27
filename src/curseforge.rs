@@ -136,8 +136,11 @@ pub fn load_instance(instance_dir: &Path) -> Result<CurseForgeInstance, String> 
         mc_version = loader.mc_version.clone();
     }
 
-    // Memory allocation
-    let override_memory = data.get("overrideMemory").and_then(|v| v.as_bool());
+    // Memory allocation (CurseForge uses `isMemoryOverride`; keep `overrideMemory` fallback)
+    let override_memory = data
+        .get("isMemoryOverride")
+        .or_else(|| data.get("overrideMemory"))
+        .and_then(|v| v.as_bool());
     let raw_memory = data.get("allocatedMemory").and_then(|v| v.as_f64());
     let allocated_memory_mb = match (override_memory, raw_memory) {
         (Some(false), _) => None,
@@ -173,20 +176,28 @@ pub fn load_instance(instance_dir: &Path) -> Result<CurseForgeInstance, String> 
         }
     }
 
-    // Optional local profile image
-    let profile_image_path = data
+    // Optional profile image (CurseForge may store either a local path or a remote HTTPS URL)
+    let mut profile_image_path = None;
+    if let Some(s) = data
         .get("profileImagePath")
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|s| {
+    {
+        let lower = s.to_ascii_lowercase();
+        if lower.starts_with("http://") || lower.starts_with("https://") {
+            if thumbnail_url.is_none() {
+                thumbnail_url = Some(s.to_string());
+            }
+        } else {
             let p = PathBuf::from(s);
-            if p.is_absolute() {
+            profile_image_path = Some(if p.is_absolute() {
                 p
             } else {
                 resolved_dir.join(p)
-            }
-        });
+            });
+        }
+    }
 
     Ok(CurseForgeInstance {
         name,

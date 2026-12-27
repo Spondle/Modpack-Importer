@@ -7,7 +7,7 @@ use modpack_importer::curseforge::{discover_instances, load_instance, parse_load
 use modpack_importer::icons::{image_bytes_to_data_uri, resolve_instance_icon, ICON_SIZE};
 use modpack_importer::launcher::{
     build_java_args, is_minecraft_launcher_running_with, load_state, make_profile_key,
-    parse_ram_arg, read_launcher_profiles, upsert_profile, write_launcher_profiles,
+    parse_ram_arg, read_launcher_profiles, upsert_profile, write_launcher_profiles, IconUpdate,
 };
 use modpack_importer::loaders::{
     build_installer_urls, expected_version_ids, install_loader_with, CmdOutput, DownloadError,
@@ -650,7 +650,7 @@ fn test_ram_parsing_keys_backup_and_running_check() {
         "neoforge-21.1.72",
         &tmp.path().join("inst"),
         6144,
-        Some("data:image/png;base64,AAAA"),
+        IconUpdate::Set("data:image/png;base64,AAAA"),
     )
     .unwrap();
     assert!(tmp.path().join("launcher_profiles.json.bak").is_file());
@@ -667,10 +667,26 @@ fn test_ram_parsing_keys_backup_and_running_check() {
         tmp.path(),
         &k1,
         "ATM10",
+        "neoforge-21.1.80",
+        &tmp.path().join("inst"),
+        6144,
+        IconUpdate::Keep,
+    )
+    .unwrap();
+    let kept = read_launcher_profiles(tmp.path()).unwrap();
+    assert_eq!(
+        kept["profiles"][&k1]["icon"],
+        "data:image/png;base64,AAAA"
+    );
+
+    upsert_profile(
+        tmp.path(),
+        &k1,
+        "ATM10",
         "neoforge-21.1.95",
         &tmp.path().join("inst"),
         8192,
-        None,
+        IconUpdate::Remove,
     )
     .unwrap();
     let data2 = read_launcher_profiles(tmp.path()).unwrap();
@@ -932,6 +948,101 @@ fn test_cli_global_flags_after_subcommand() {
         }
         other => panic!("unexpected command: {other:?}"),
     }
+}
+
+#[test]
+fn test_real_curseforge_is_memory_override_and_url_profile_image() {
+    let tmp = tempdir().unwrap();
+    let pack = tmp.path().join("FTBEvo2");
+    fs::create_dir_all(&pack).unwrap();
+    fs::write(
+        pack.join("minecraftinstance.json"),
+        json!({
+            "name": "FTB Evolution 2",
+            "gameVersion": "26.1.2",
+            "baseModLoader": {
+                "name": "neoforge-26.1.2.130",
+                "type": 6,
+                "forgeVersion": "26.1.2.130",
+                "minecraftVersion": "26.1.2"
+            },
+            "isMemoryOverride": false,
+            "allocatedMemory": 4096,
+            "profileImagePath": "https://media.forgecdn.net/avatars/thumbnails/2099/435/256/256/639269727679689607.png",
+            "installedModpack": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let inst = load_instance(&pack).unwrap();
+    assert_eq!(inst.allocated_memory_mb, None);
+    assert_eq!(inst.profile_image_path, None);
+    assert_eq!(
+        inst.thumbnail_url.as_deref(),
+        Some("https://media.forgecdn.net/avatars/thumbnails/2099/435/256/256/639269727679689607.png")
+    );
+}
+
+#[test]
+fn test_sync_offline_preserves_existing_icon() {
+    let tmp = tempdir().unwrap();
+    let cf = tmp.path().join("cf");
+    let mc = tmp.path().join(".minecraft");
+    let pack = create_cf_pack(
+        &cf,
+        "IconPack",
+        "1.21.1",
+        6,
+        "neoforge-21.1.70",
+        "21.1.70",
+        4096,
+        100,
+        &["a.jar"],
+    );
+    let inst = load_instance(&pack).unwrap();
+    let loader_fn = |_: &Path, l: &ModLoaderInfo, _: Option<&Path>, _: bool, _: bool| {
+        Ok((format!("neoforge-{}", l.version), false))
+    };
+
+    let res = import_instance_with(
+        &inst,
+        &mc,
+        &ImportOptions {
+            mode: ImportMode::Link,
+            enable_icon: true,
+            ..Default::default()
+        },
+        None,
+        &loader_fn,
+        &|_, _| Ok((Some("data:image/png;base64,SAVEDICON".into()), None)),
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(
+        read_launcher_profiles(&mc).unwrap()["profiles"][&res.profile_key]["icon"],
+        "data:image/png;base64,SAVEDICON"
+    );
+
+    // Sync while offline: icon resolver fails with warning, existing icon MUST stay intact.
+    let sync_res = sync_profiles_with(
+        &mc,
+        &[],
+        false,
+        false,
+        false,
+        None,
+        &loader_fn,
+        &|_, _| Ok((None, Some("offline".into()))),
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(sync_res.len(), 1);
+    assert!(sync_res[0].warnings.iter().any(|w| w.contains("offline")));
+    assert_eq!(
+        read_launcher_profiles(&mc).unwrap()["profiles"][&res.profile_key]["icon"],
+        "data:image/png;base64,SAVEDICON"
+    );
 }
 
 #[test]

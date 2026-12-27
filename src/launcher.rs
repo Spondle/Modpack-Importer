@@ -222,6 +222,13 @@ pub fn write_launcher_profiles(mc_dir: &Path, data: &Value) -> Result<Option<Pat
     Ok(backup_path)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconUpdate<'a> {
+    Keep,
+    Set(&'a str),
+    Remove,
+}
+
 pub fn upsert_profile(
     mc_dir: &Path,
     profile_key: &str,
@@ -229,7 +236,7 @@ pub fn upsert_profile(
     version_id: &str,
     game_dir: &Path,
     ram_mb: u32,
-    icon_data_uri: Option<&str>,
+    icon_update: IconUpdate<'_>,
 ) -> Result<Option<PathBuf>, String> {
     let mut data = read_launcher_profiles(mc_dir)?;
     let profiles = data
@@ -266,15 +273,21 @@ pub fn upsert_profile(
         profile.insert("lastUsed".to_string(), Value::String(now_iso));
     }
 
-    if let Some(uri) = icon_data_uri {
-        profile.insert("icon".to_string(), Value::String(uri.to_string()));
-    } else if profile
-        .get("icon")
-        .and_then(|v| v.as_str())
-        .map(|s| s.starts_with("data:image/"))
-        .unwrap_or(false)
-    {
-        profile.remove("icon");
+    match icon_update {
+        IconUpdate::Set(uri) => {
+            profile.insert("icon".to_string(), Value::String(uri.to_string()));
+        }
+        IconUpdate::Remove => {
+            if profile
+                .get("icon")
+                .and_then(|v| v.as_str())
+                .map(|s| s.starts_with("data:image/"))
+                .unwrap_or(false)
+            {
+                profile.remove("icon");
+            }
+        }
+        IconUpdate::Keep => {}
     }
 
     profiles.insert(profile_key.to_string(), Value::Object(profile));

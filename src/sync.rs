@@ -4,7 +4,7 @@ use crate::curseforge::{load_instance, INSTANCE_JSON_NAME};
 use crate::icons::{download_bytes as icon_download_bytes, resolve_instance_icon};
 use crate::launcher::{
     is_minecraft_launcher_running, load_state, make_profile_key, remove_profile, save_state,
-    upsert_profile, DEFAULT_RAM_MB,
+    upsert_profile, IconUpdate, DEFAULT_RAM_MB,
 };
 use crate::loaders::install_loader;
 use crate::models::{
@@ -397,10 +397,12 @@ pub fn import_instance_with(
     }
 
     if !options.dry_run {
-        let effective_icon = if options.enable_icon {
-            icon_data_uri.as_deref()
+        let icon_update = if !options.enable_icon {
+            IconUpdate::Remove
+        } else if let Some(uri) = icon_data_uri.as_deref() {
+            IconUpdate::Set(uri)
         } else {
-            None
+            IconUpdate::Keep
         };
         upsert_profile(
             mc_dir,
@@ -409,7 +411,7 @@ pub fn import_instance_with(
             &version_id,
             &game_dir,
             ram_mb,
-            effective_icon,
+            icon_update,
         )?;
 
         let record = SyncRecord {
