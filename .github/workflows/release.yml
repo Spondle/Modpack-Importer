@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: cf-import-linux-x86_64.tar.gz
+            bin: cf-import
+            archive: tar
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: cf-import-windows-x86_64.zip
+            bin: cf-import.exe
+            archive: zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            asset: cf-import-macos-arm64.tar.gz
+            bin: cf-import
+            archive: tar
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            asset: cf-import-macos-x86_64.tar.gz
+            bin: cf-import
+            archive: tar
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package (POSIX)
+        if: matrix.archive == 'tar'
+        run: |
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/${{ matrix.bin }} dist/
+          cp README.md dist/
+          tar -czf ${{ matrix.asset }} -C dist ${{ matrix.bin }} README.md
+
+      - name: Package (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/
+          Copy-Item README.md dist/
+          Compress-Archive -Path dist/${{ matrix.bin }}, dist/README.md -DestinationPath ${{ matrix.asset }} -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

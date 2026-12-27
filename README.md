@@ -1,9 +1,10 @@
 # CurseForge Modpack Importer (`cf-import`)
 
-Import locally installed CurseForge Minecraft modpacks into the **official Minecraft Launcher** — no CurseForge API key required.
+Import locally installed CurseForge Minecraft modpacks into the **official Minecraft Launcher** — no CurseForge API key, Python, or Pillow required. Ships as a single standalone native binary for Windows, macOS, and Linux.
 
 ## Features
 
+- **Zero runtime dependencies:** single native binary (`cf-import` / `cf-import.exe`) built in Rust
 - **Cross-platform auto-detection** for Windows, macOS, and Linux (including Flatpak `.minecraft` and CurseForge paths)
 - **All major mod loaders:** Forge, NeoForge (1.20.1 legacy & 1.20.2+), Fabric, Quilt, and Vanilla
 - **Link or Copy mode:** link `gameDir` straight to CurseForge (zero duplicate disk space) or pass `--copy` to isolate a copy under `<mc-dir>/instances/<pack>`
@@ -15,16 +16,34 @@ Import locally installed CurseForge Minecraft modpacks into the **official Minec
 
 ## Installation
 
-Requires Python 3.10+ and `Pillow` (for icon resizing/conversion).
+### Prebuilt Binaries (Recommended)
+
+Download the archive for your OS from [GitHub Releases](https://github.com/Spondle/Modpack-Importer/releases):
+
+- **Windows (x64):** `cf-import-windows-x86_64.zip`
+- **macOS (Apple Silicon):** `cf-import-macos-arm64.tar.gz`
+- **macOS (Intel):** `cf-import-macos-x86_64.tar.gz`
+- **Linux (x64):** `cf-import-linux-x86_64.tar.gz`
+
+Extract and run `cf-import` (or `cf-import.exe`).
+
+### Build from Source
+
+Requires Rust (stable toolchain):
 
 ```bash
-pip install -e .
+cargo build --release
 ```
 
-Or run directly without installing:
+The compiled binary will be at `target/release/cf-import` (or `target\release\cf-import.exe` on Windows).
+
+### Publishing a Release
+
+Push a version tag to trigger the GitHub Actions cross-OS release workflow automatically:
 
 ```bash
-PYTHONPATH=src python3 -m modpack_importer --help
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 ## Default Paths by OS
@@ -35,7 +54,7 @@ PYTHONPATH=src python3 -m modpack_importer --help
 | **macOS** | `~/Library/Application Support/minecraft` | `~/Documents/curseforge/minecraft/Instances` |
 | **Linux** | `~/.minecraft` (or Flatpak `~/.var/app/com.mojang.Minecraft/.minecraft`) | `~/curseforge/minecraft/Instances` (or `Documents\...`, Flatpak) |
 
-Override either path anytime with `--mc-dir <path>` or `--cf-dir <path>`.
+Global flags (`--mc-dir`, `--cf-dir`, `--force`, `--dry-run`, `-v/--verbose`) work **both before and after** any subcommand.
 
 ## Usage
 
@@ -65,7 +84,7 @@ cf-import import "Prominence II" --icon ./custom.png
 cf-import import --all
 
 # Preview actions without making changes
-cf-import --dry-run import "All the Mods 10" --copy
+cf-import import "All the Mods 10" --copy --dry-run
 
 # Sync all imported packs after updating them in CurseForge
 cf-import sync
@@ -89,5 +108,5 @@ cf-import remove "All the Mods 10" --delete-copy
 ## Development
 
 ```bash
-pytest -v
+cargo test
 ```

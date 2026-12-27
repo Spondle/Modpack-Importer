@@ -1,0 +1,21 @@
+[package]
+name = "modpack-importer"
+version = "0.1.0"
+edition = "2021"
+description = "Import locally installed CurseForge Minecraft modpacks into the official Minecraft Launcher."
+readme = "README.md"
+
+[[bin]]
+name = "cf-import"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+tempfile = "3"
+ureq = "2"
