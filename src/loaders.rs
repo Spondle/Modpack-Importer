@@ -246,6 +246,15 @@ fn detect_new_version_id(
 fn run_command_default(program: &Path, args: &[String], capture: bool) -> Result<CmdOutput, String> {
     let mut cmd = Command::new(program);
     cmd.args(args);
+    // Run installer JARs from their own temp directory so Forge/NeoForge
+    // `*-installer.jar.log` files don't clutter the user's working directory.
+    if args.first().map(String::as_str) == Some("-jar") {
+        if let Some(jar_dir) = args.get(1).and_then(|p| Path::new(p).parent()) {
+            if jar_dir.is_dir() {
+                cmd.current_dir(jar_dir);
+            }
+        }
+    }
     if capture {
         let out = cmd
             .output()
